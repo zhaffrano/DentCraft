@@ -49,6 +49,50 @@ pub struct JawFrame {
 pub fn jaw_frame(mesh: &TriMesh) -> Result<JawFrame, DesignError> {
     let (centroid, occlusal) = orientation(mesh)?;
     let forward = anterior(mesh, centroid, occlusal)?;
+    Ok(frame_from(mesh, centroid, occlusal, forward))
+}
+
+/// Estimate the jaw frame when the user supplies the biting direction.
+///
+/// This skips the automatic choice of axis and sign, so it does not return
+/// `OrientationAmbiguous` for a closed scan with a flat base, a bite-less model
+/// or a trimmed quadrant. `occlusal_hint` only needs to point roughly toward the
+/// biting surface; it is normalised and projected onto the scan's geometry. The
+/// front is still found from the arch shape. If the shape does not determine it,
+/// this returns `OrientationAmbiguous` rather than guessing.
+pub fn jaw_frame_with_occlusal(
+    mesh: &TriMesh,
+    occlusal_hint: DVec3,
+) -> Result<JawFrame, DesignError> {
+    validate_mesh(mesh)?;
+    let occlusal = occlusal_hint
+        .try_normalize()
+        .ok_or(DesignError::OrientationAmbiguous)?;
+    let (centroid, _) = area_centroid(mesh)?;
+    let front = arch_front(mesh, occlusal).ok_or(DesignError::OrientationAmbiguous)?;
+    Ok(frame_from(mesh, centroid, occlusal, front))
+}
+
+/// Area-weighted centroid of the used triangles, and the total area.
+fn area_centroid(mesh: &TriMesh) -> Result<(DVec3, f64), DesignError> {
+    let (mut sum, mut total) = (DVec3::ZERO, 0.0);
+    for i in 0..mesh.triangles.len() {
+        let area = 0.5 * mesh.triangle_cross(i).length();
+        if area == 0.0 {
+            continue;
+        }
+        let [a, b, c] = mesh.triangle(i);
+        sum += (a + b + c) / 3.0 * area;
+        total += area;
+    }
+    if !(total > 0.0 && total.is_finite()) {
+        return Err(DesignError::InvalidMesh);
+    }
+    Ok((sum / total, total))
+}
+
+/// Builds the frame from its centroid, occlusal direction and forward direction.
+fn frame_from(mesh: &TriMesh, centroid: DVec3, occlusal: DVec3, forward: DVec3) -> JawFrame {
     let right = forward.cross(occlusal);
     let mut heights: Vec<f64> = surface_vertices(mesh)
         .into_iter()
@@ -57,12 +101,12 @@ pub fn jaw_frame(mesh: &TriMesh) -> Result<JawFrame, DesignError> {
     heights.sort_by(f64::total_cmp);
     let index = (0.95 * heights.len().saturating_sub(1) as f64).round() as usize;
     let origin = centroid + occlusal * heights[index.min(heights.len() - 1)];
-    Ok(JawFrame {
+    JawFrame {
         origin,
         occlusal,
         forward,
         right,
-    })
+    }
 }
 
 /// Vertex indices supported by nondegenerate triangles. Isolated points and
@@ -848,7 +892,30 @@ mod tests {
             assert!(angle < 15.0, "{axis:?} {degrees}: {angle}");
         }
     }
+    
+    #[test]
+fn user_occlusal_hint_sets_the_occlusal_direction() {
+    let base = crate::synthetic::open_arch_scaled(1.0);
+    for (axis, degrees) in [(DVec3::Z, 0.0), (DVec3::new(1.0, 2.0, 0.5), 140.0)] {
+        let q = DQuat::from_axis_angle(axis.normalize(), f64::to_radians(degrees));
+        let mesh = rotated(&base, q);
+        let hint = (q * DVec3::Z + DVec3::new(0.02, -0.01, 0.0)).normalize();
+        let frame = jaw_frame_with_occlusal(&mesh, hint).expect("frame from hint");
+        assert_frame(&frame);
+        assert!(angle_between(frame.occlusal, hint) < 1e-6);
+        assert!(frame.origin.is_finite());
+    }
+}
 
+#[test]
+fn user_occlusal_hint_rejects_a_zero_vector() {
+    let mesh = crate::synthetic::open_arch_scaled(1.0);
+    assert_eq!(
+        jaw_frame_with_occlusal(&mesh, DVec3::ZERO),
+        Err(DesignError::OrientationAmbiguous)
+    );
+}
+    
     #[test]
     fn arch_front_is_none_for_quadrants_and_blobs() {
         let quadrant = crate::synthetic::open_arch_cut(1.0, 8.0);
