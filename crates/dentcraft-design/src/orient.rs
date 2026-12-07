@@ -894,27 +894,27 @@ mod tests {
     }
     
     #[test]
-fn user_occlusal_hint_sets_the_occlusal_direction() {
-    let base = crate::synthetic::open_arch_scaled(1.0);
-    for (axis, degrees) in [(DVec3::Z, 0.0), (DVec3::new(1.0, 2.0, 0.5), 140.0)] {
-        let q = DQuat::from_axis_angle(axis.normalize(), f64::to_radians(degrees));
-        let mesh = rotated(&base, q);
-        let hint = (q * DVec3::Z + DVec3::new(0.02, -0.01, 0.0)).normalize();
-        let frame = jaw_frame_with_occlusal(&mesh, hint).expect("frame from hint");
-        assert_frame(&frame);
-        assert!(angle_between(frame.occlusal, hint) < 1e-6);
-        assert!(frame.origin.is_finite());
+    fn user_occlusal_hint_sets_the_occlusal_direction() {
+        let base = crate::synthetic::open_arch_scaled(1.0);
+        for (axis, degrees) in [(DVec3::Z, 0.0), (DVec3::new(1.0, 2.0, 0.5), 140.0)] {
+            let q = DQuat::from_axis_angle(axis.normalize(), f64::to_radians(degrees));
+            let mesh = rotated(&base, q);
+            let hint = (q * DVec3::Z + DVec3::new(0.02, -0.01, 0.0)).normalize();
+            let frame = jaw_frame_with_occlusal(&mesh, hint).expect("frame from hint");
+            assert_frame(&frame);
+            assert!(angle_between(frame.occlusal, hint) < 1e-6);
+            assert!(frame.origin.is_finite());
+        }
     }
-}
 
-#[test]
-fn user_occlusal_hint_rejects_a_zero_vector() {
-    let mesh = crate::synthetic::open_arch_scaled(1.0);
-    assert_eq!(
-        jaw_frame_with_occlusal(&mesh, DVec3::ZERO),
-        Err(DesignError::OrientationAmbiguous)
-    );
-}
+    #[test]
+    fn user_occlusal_hint_rejects_a_zero_vector() {
+        let mesh = crate::synthetic::open_arch_scaled(1.0);
+        assert_eq!(
+            jaw_frame_with_occlusal(&mesh, DVec3::ZERO),
+            Err(DesignError::OrientationAmbiguous)
+        );
+    }
     
     #[test]
     fn arch_front_is_none_for_quadrants_and_blobs() {
