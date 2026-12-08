@@ -610,7 +610,7 @@ pub(crate) fn eigen3(m: [[f64; 3]; 3]) -> ([f64; 3], [DVec3; 3]) {
         }
     }
     let mut order = [0usize, 1, 2];
-    order.sort_by(|i, j| a[*i][*i].total_cmp(&a[*j][*j]));
+    order.sort_by(|i, j| a[*i][*i].total_cmp(&a[*j][*j));
     let values = order.map(|i| a[i][i]);
     let vectors = order.map(|i| DVec3::new(v[0][i], v[1][i], v[2][i]).normalize_or_zero());
     (values, vectors)
@@ -892,7 +892,7 @@ mod tests {
             assert!(angle < 15.0, "{axis:?} {degrees}: {angle}");
         }
     }
-    
+
     #[test]
     fn user_occlusal_hint_sets_the_occlusal_direction() {
         let base = crate::synthetic::open_arch_scaled(1.0);
@@ -915,7 +915,7 @@ mod tests {
             Err(DesignError::OrientationAmbiguous)
         );
     }
-    
+
     #[test]
     fn arch_front_is_none_for_quadrants_and_blobs() {
         let quadrant = crate::synthetic::open_arch_cut(1.0, 8.0);
